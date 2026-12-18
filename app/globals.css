@@ -1106,6 +1106,8 @@ body[data-resizing="true"] .live-dot {
   text-align: center;
   color: rgba(255, 255, 255, 0.82);
   transform: translate(-50%, -50%);
+  /* Above .lightbox-caption so a short frame's caption gradient cannot cover it. */
+  z-index: 4;
   pointer-events: none;
 }
 

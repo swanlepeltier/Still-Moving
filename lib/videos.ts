@@ -300,7 +300,15 @@ function probe(file: string): Promise<Dimensions | null> {
           [width, height] = [height, width];
         }
 
-        finish({ width: Math.round(width), height: Math.round(height) });
+        const roundedWidth = Math.round(width);
+        const roundedHeight = Math.round(height);
+        // Fractional metadata can round down to zero; treat it as unprobeable
+        // so no tile is ever laid out with a zero dimension.
+        if (roundedWidth < 1 || roundedHeight < 1) {
+          finish(null);
+          return;
+        }
+        finish({ width: roundedWidth, height: roundedHeight });
       } catch {
         finish(null);
       }

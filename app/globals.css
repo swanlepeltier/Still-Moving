@@ -1619,4 +1619,12 @@ body[data-resizing="true"] .live-dot {
   .shuffle-button[data-active="true"][data-run] svg {
     animation: none;
   }
+
+  .shuffle-button {
+    transition-duration: 0.01ms;
+  }
+
+  .shuffle-button:active {
+    transform: none;
+  }
 }

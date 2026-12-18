@@ -168,8 +168,10 @@ ffmpeg -i input.mov \
   slight `scale` breath on the inner frame and a short spin on the button icon.
   Clicking again mid-wave reorders at once and restarts the breath and spin
   through an even/odd keyframe-name swap. Decoders pause while the wave is in
-  flight and resume once it settles. An open
-  full-screen frame follows its media by id, and the new order survives window
+  flight and resume once it settles. The full-screen frame is tracked by media
+  id rather than list position (shuffle itself is unavailable while the frame
+  is open), so numbering, the hidden tile and focus restore stay attached to the
+  right item. The new order survives window
   resizes and row-height changes (it resets on reload). With
   `prefers-reduced-motion: reduce`, the reorder is instant and undecorated.
 - **Row-height slider.** The control in the wall bar sets the target row height

@@ -58,8 +58,10 @@ const MAX_ASPECT = 4;
 // A final row this close to full width is justified; anything shorter stays at
 // the target height and is centered, like the last line of a paragraph.
 const LAST_ROW_JUSTIFY_RATIO = 0.86;
-// Shuffle timing: each tile glides for SHUFFLE_MS and starts after a staggered
-// delay capped at SHUFFLE_MAX_DELAY_MS. Keep these in sync with globals.css.
+// Shuffle timing: each tile glides for SHUFFLE_MS and starts after a base
+// stagger capped at SHUFFLE_MAX_DELAY_MS plus up to ~100 ms of id jitter, so
+// the worst case is SHUFFLE_MS + SHUFFLE_MAX_DELAY_MS + jitter, which
+// SHUFFLE_SETTLE_MS covers. Keep these in sync with globals.css.
 const SHUFFLE_MS = 780;
 const SHUFFLE_MAX_DELAY_MS = 360;
 const SHUFFLE_SETTLE_MS = SHUFFLE_MS + SHUFFLE_MAX_DELAY_MS + 260;
@@ -222,6 +224,13 @@ export default function VideoWall({ media }: { media: Media[] }) {
     setItems(media);
     setShuffleRun(0);
     setAnnouncement("");
+    setShuffling(false);
+    window.clearTimeout(shuffleSettle.current);
+    // If a new scan drops the media shown in an open frame, close it so the
+    // wall never stays inert behind a frame that no longer exists.
+    setActive((current) =>
+      current && media.some((item) => item.id === current.id) ? current : null,
+    );
   }, [media]);
 
   useEffect(() => {
@@ -286,6 +295,10 @@ export default function VideoWall({ media }: { media: Media[] }) {
   const changeRowHeight = useCallback((value: number) => {
     setRowHeight(value);
     setAdjusting(true);
+    // A drag responds at 0.16s; an in-flight shuffle would override that and
+    // hold per-slot delays, so end the wave first.
+    setShuffling(false);
+    window.clearTimeout(shuffleSettle.current);
     window.clearTimeout(sizeSettle.current);
     sizeSettle.current = window.setTimeout(() => setAdjusting(false), 220);
   }, []);

@@ -584,14 +584,16 @@ body[data-resizing="true"] .live-dot {
   will-change: transform, width, height;
 }
 
-.wall[data-shuffling="true"] .tile {
+.wall[data-shuffling="true"] .tile-media {
   animation: tile-shuffle-a 0.78s cubic-bezier(0.3, 1.18, 0.36, 1)
     var(--shuffle-delay, 0ms) both;
 }
 
 /* A second identical keyframe set lets a re-click mid-wave restart the breath
-   by flipping the animation name (data-shuffle-run even/odd). */
-.wall[data-shuffling="true"][data-shuffle-run="odd"] .tile {
+   by flipping the animation name (data-shuffle-run even/odd). The breath lives
+   on .tile-media, not .tile, so it never displaces the CSS tile-enter
+   animation that plays once on mount. */
+.wall[data-shuffling="true"][data-shuffle-run="odd"] .tile-media {
   animation-name: tile-shuffle-b;
 }
 
@@ -636,7 +638,8 @@ body[data-resizing="true"] .live-dot {
     0 24px 60px -40px rgba(0, 0, 0, 0.95);
   transition: border-color 0.4s ease, box-shadow 0.4s ease;
   /* Entrance: staggered by --tile-delay set on the element. Uses the individual
-     `translate` property so it never collides with Motion's transforms. */
+     `translate` property so it never collides with transforms, and the shuffle
+     breath lives on .tile-media so it cannot restart this animation. */
   animation: tile-enter 0.75s var(--ease-out) var(--tile-delay, 0s) both;
 }
 
@@ -1596,8 +1599,8 @@ body[data-resizing="true"] .live-dot {
 
   /* The [data-run] / [data-shuffle-run] variants match the specificity of the
      even/odd animation-name rules above so reduced motion always wins. */
-  .wall[data-shuffling="true"] .tile,
-  .wall[data-shuffling="true"][data-shuffle-run] .tile,
+  .wall[data-shuffling="true"] .tile-media,
+  .wall[data-shuffling="true"][data-shuffle-run] .tile-media,
   .shuffle-button[data-active="true"] svg,
   .shuffle-button[data-active="true"][data-run] svg {
     animation: none;

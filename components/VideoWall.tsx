@@ -274,9 +274,13 @@ export default function VideoWall({ media }: { media: Media[] }) {
       }
       shuffle();
     };
+    if (items.length < 2) {
+      // Nothing to reorder: keep the shortcut inert like the disabled button.
+      return;
+    }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [active, shuffle]);
+  }, [active, items.length, shuffle]);
 
   const changeRowHeight = useCallback((value: number) => {
     setRowHeight(value);

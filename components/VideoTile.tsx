@@ -85,7 +85,9 @@ export default function VideoTile({
       </div>
 
       <div className="tile-top" aria-hidden="true">
-        <span className="tile-index">{String(index + 1).padStart(2, "0")}</span>
+        <span className="tile-index">
+          {failed ? "!" : String(index + 1).padStart(2, "0")}
+        </span>
         <span className="tile-expand">
           <ExpandIcon />
         </span>
@@ -110,7 +112,11 @@ export default function VideoTile({
         type="button"
         className="tile-hit"
         onClick={handleClick}
-        aria-label={`Open ${media.title} full screen`}
+        aria-label={
+          failed
+            ? `${media.title}, unsupported format. Open full screen`
+            : `Open ${media.title} full screen`
+        }
       />
     </motion.article>
   );

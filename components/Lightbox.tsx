@@ -388,7 +388,9 @@ export default function Lightbox({
               has to stay visible. */}
           {videoError ? (
             <p className="lightbox-error" role="status">
-              This browser cannot decode this file. Its poster is shown instead.
+              {media.poster
+                ? "This browser cannot decode this file. Its poster is shown instead."
+                : "This browser cannot decode this file, and no poster is available for it."}
             </p>
           ) : null}
 

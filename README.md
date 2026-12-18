@@ -79,13 +79,14 @@ Poster generation can be forced with `FORCE=1 npm run posters`.
 
 Any normal aspect ratio works: the wall asks `ffprobe` for each file's
 dimensions and gives it a tile of that shape (9:21 portrait to 32:9 panorama).
-Files outside 1:4 to 4:1 (strip screenshots, 1 x 10000 panoramas, corrupt
-metadata) are clamped to that band and letterboxed on the tile ground with
-`object-fit: contain`, so they stay visible and clickable instead of becoming a
-zero-pixel sliver or crashing the renderer. A file the browser cannot decode
-(wrong codec, truncated download) keeps its poster, stops loading and is
-labelled "Unsupported format" on hover and in the full-screen view. For a
-light, fast wall:
+Files outside 1:4 to 4:1 (strip screenshots, 1 x 10000 panoramas) are clamped
+to that band and letterboxed on the tile ground with `object-fit: contain`, so
+they stay visible and clickable instead of becoming a zero-pixel sliver or
+crashing the renderer. Files whose metadata cannot be probed (corrupt header,
+no ffprobe) keep the 16:10 fallback tile. A video the browser cannot decode
+(wrong codec, truncated download) keeps its poster, stops loading, shows a "!"
+marker on its index pill and is labelled "Unsupported format" on hover, in its
+accessible name and in the full-screen view. For a light, fast wall:
 
 ```bash
 ffmpeg -i input.mov \

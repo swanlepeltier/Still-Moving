@@ -48,6 +48,9 @@ export default function LazyVideo({
 
   const handleError = useCallback(() => {
     setFailed(true);
+    // A failure can land mid-playback (truncated download, decoder error):
+    // drop the playing state so the poster comes back instead of a dark tile.
+    setPlaying(false);
     onError?.();
   }, [onError]);
 
@@ -109,7 +112,7 @@ export default function LazyVideo({
       {poster ? (
         // Plain <img>: posters are already small, local, static files.
         <img
-          className={`lazy-poster${playing ? " is-hidden" : ""}`}
+          className={`lazy-poster${playing && !failed ? " is-hidden" : ""}`}
           src={poster}
           alt=""
           loading="lazy"

@@ -655,6 +655,13 @@ body[data-resizing="true"] .live-dot {
   color: rgba(255, 255, 255, 0.6);
 }
 
+/* The index pill doubles as the error marker, so the state stays visible on
+   portrait tiles narrow enough to hide the caption below. */
+.tile[data-error="true"] .tile-index {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .tile-title {
   margin: 0;
   font-family: var(--font-serif), Georgia, serif;
@@ -734,6 +741,11 @@ body[data-resizing="true"] .live-dot {
   .tile-index,
   .tile-caption {
     display: none;
+  }
+
+  /* Keep the "!" marker on very narrow tiles, where the caption is gone. */
+  .tile[data-error="true"] .tile-index {
+    display: inline-block;
   }
 }
 

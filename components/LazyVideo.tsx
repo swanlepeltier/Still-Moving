@@ -54,14 +54,15 @@ function watchLoad(element: Element, callback: LoadCallback) {
       { rootMargin: "500px 0px" },
     );
   }
+  const observer = loadObserver;
   loadCallbacks.set(element, callback);
-  loadObserver.observe(element);
+  observer.observe(element);
 
   return () => {
     loadCallbacks.delete(element);
-    loadObserver?.unobserve(element);
-    if (loadCallbacks.size === 0) {
-      loadObserver?.disconnect();
+    observer.unobserve(element);
+    if (loadCallbacks.size === 0 && loadObserver === observer) {
+      observer.disconnect();
       loadObserver = null;
     }
   };
@@ -83,14 +84,15 @@ function watchView(element: Element, callback: ViewCallback) {
       { threshold: [0, 0.12, 0.5] },
     );
   }
+  const observer = viewObserver;
   viewCallbacks.set(element, callback);
-  viewObserver.observe(element);
+  observer.observe(element);
 
   return () => {
     viewCallbacks.delete(element);
-    viewObserver?.unobserve(element);
-    if (viewCallbacks.size === 0) {
-      viewObserver?.disconnect();
+    observer.unobserve(element);
+    if (viewCallbacks.size === 0 && viewObserver === observer) {
+      observer.disconnect();
       viewObserver = null;
     }
   };

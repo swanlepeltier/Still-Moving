@@ -2,7 +2,9 @@
 
 A silent wall for Next.js. Every film in `public/media` plays at once, muted and
 looping, next to stills. The wall lays each file out at its real aspect ratio in
-justified rows — no letterbox bars, no crops. Click a frame and it morphs into a
+justified rows, so normal footage fills its frame edge to edge; a file with an
+out-of-range ratio is clamped to 1:4 to 4:1 and letterboxed instead of being
+crushed or cropped. Click a frame and it morphs into a
 full-screen view sized to the same aspect; click outside or press `Esc` and it
 flies back to its exact spot.
 
@@ -146,7 +148,8 @@ ffmpeg -i input.mov \
 - **Full-screen morph.** On click, the tile's viewport rect is measured and a
   Motion spring animates the frame's position, width and height from that exact
   rect to the largest box with the file's aspect ratio that fits the viewport
-  padding. The media fills that frame, so there are no bars. The radius comes
+  padding. For normal footage the media fills that frame, so there are no bars;
+  clamped ratios are letterboxed inside it. The radius comes
   from the same `--radius` token. On close, the current tile rect is measured
   again (so it still works after a resize) and the frame springs back; the
   overlay unmounts when the return animation completes.

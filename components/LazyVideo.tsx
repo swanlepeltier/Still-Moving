@@ -40,8 +40,6 @@ export default function LazyVideo({
 }: LazyVideoProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
   const [shouldLoad, setShouldLoad] = useState(false);
   const [inView, setInView] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -50,8 +48,8 @@ export default function LazyVideo({
 
   const handleError = useCallback(() => {
     setFailed(true);
-    onErrorRef.current?.();
-  }, []);
+    onError?.();
+  }, [onError]);
 
   useEffect(() => {
     if (failed) return;

@@ -338,6 +338,7 @@ export default function Lightbox({
               onPlaying={() => {
                 setReady(true);
                 setPaused(false);
+                setVideoError(false);
               }}
               onPause={() => setPaused(true)}
             />
@@ -382,6 +383,15 @@ export default function Lightbox({
             </button>
           ) : null}
 
+          {/* Outside .lightbox-copy on purpose: the caption block is hidden on
+              short frames, and a clamped wide clip is exactly when the notice
+              has to stay visible. */}
+          {videoError ? (
+            <p className="lightbox-error" role="status">
+              This browser cannot decode this file. Its poster is shown instead.
+            </p>
+          ) : null}
+
           <div className="lightbox-caption">
             <div className="lightbox-copy">
               <p className="lightbox-kicker">
@@ -393,12 +403,6 @@ export default function Lightbox({
                 {media.title}
               </h2>
               <p className="lightbox-file">{media.filename}</p>
-              {videoError ? (
-                <p className="lightbox-error" role="status">
-                  This browser cannot decode this file. Its poster is shown
-                  instead.
-                </p>
-              ) : null}
             </div>
 
             <div className="lightbox-actions">

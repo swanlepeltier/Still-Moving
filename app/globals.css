@@ -1076,12 +1076,25 @@ body[data-resizing="true"] .live-dot {
   color: rgba(255, 255, 255, 0.36);
 }
 
+/* Decode-error notice: centred on the frame, so it stays readable on the very
+   short frames produced by clamped wide media (where .lightbox-copy is hidden). */
 .lightbox-error {
-  max-width: 48ch;
-  margin: 10px 0 0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: min(44ch, calc(100% - 32px));
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(8, 8, 9, 0.72);
   font-size: 12.5px;
   line-height: 1.55;
-  color: rgba(255, 255, 255, 0.66);
+  text-align: center;
+  color: rgba(255, 255, 255, 0.82);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 .lightbox-actions {

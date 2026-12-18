@@ -327,9 +327,10 @@ function probe(file: string): Promise<Dimensions | null> {
 }
 
 const dimensionsCache = new Map<string, Dimensions>();
-// file path -> the cache key currently stored for it, so a re-encoded file
-// evicts its stale entry in O(1) instead of scanning the whole cache per probe.
-const keyByFile = new Map<string, string>();
+// file path -> the newest cache key stored for it (and its mtime), so a
+// re-encoded file evicts its stale entry in O(1) instead of scanning the whole
+// cache, and a late-resolving older probe cannot overwrite a newer one.
+const keyByFile = new Map<string, { key: string; mtimeMs: number }>();
 const pendingProbes = new Map<string, Promise<Dimensions>>();
 let warnedProbeFailure = false;
 
@@ -371,12 +372,18 @@ async function measure(
         );
       }
       const value = dimensions ?? FALLBACK_DIMENSIONS;
-      dimensionsCache.set(key, value);
 
       // A re-encoded file gets a new key; drop the stale entry for that path.
+      // Concurrent probes for the same path can finish out of order, so only
+      // the newest version (by mtime) is kept.
       const previous = keyByFile.get(file);
-      if (previous && previous !== key) dimensionsCache.delete(previous);
-      keyByFile.set(file, key);
+      if (!previous || stats.mtimeMs >= previous.mtimeMs) {
+        if (previous && previous.key !== key) {
+          dimensionsCache.delete(previous.key);
+        }
+        dimensionsCache.set(key, value);
+        keyByFile.set(file, { key, mtimeMs: stats.mtimeMs });
+      }
       return value;
     })
     .finally(() => pendingProbes.delete(key));

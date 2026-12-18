@@ -44,6 +44,12 @@ function watchLoad(element: Element, callback: LoadCallback) {
           loadObserver?.unobserve(entry.target);
           notify();
         }
+        // Every watched tile has loaded its src: release the observer instead
+        // of leaving it alive with zero targets until a tile unmounts.
+        if (loadCallbacks.size === 0 && loadObserver) {
+          loadObserver.disconnect();
+          loadObserver = null;
+        }
       },
       { rootMargin: "500px 0px" },
     );

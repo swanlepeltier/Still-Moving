@@ -129,7 +129,9 @@ ffmpeg -i input.mov \
 - **Memoized tiles, CSS entrance.** `VideoTile` is wrapped in `React.memo`, and
   its staggered entrance is a CSS `tile-enter` animation driven by a
   `--tile-delay` custom property instead of a Motion component and JS-driven
-  animation per tile. With the layout geometry memoized in `VideoWall`, only
+  animation per tile. The animation is cleared as soon as it ends, so a shuffle
+  (which moves DOM nodes and would otherwise restart it) only glides and
+  breathes. With the layout geometry memoized in `VideoWall`, only
   the tiles whose props actually change re-render during a resize or slider
   drag. On a 21-tile test wall, a scripted row-height drag went from 4 to 8
   long tasks (>50 ms) per drag to 1 to 2.

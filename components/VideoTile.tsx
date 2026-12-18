@@ -45,13 +45,27 @@ function VideoTile({
   // Entrance is a plain CSS animation (see .tile / @keyframes tile-enter in
   // globals.css): no Motion component or JS-driven animation per tile, so a
   // large wall mounts without a burst of script work.
+  //
+  // It must only play once. React reorders keyed tiles by moving their DOM
+  // nodes during a shuffle, and moving a connected node restarts any CSS
+  // animation on it and its descendants. Clearing the animation as soon as it
+  // finishes keeps a shuffle from replaying the fade-in over the glide.
+  const [entered, setEntered] = useState(false);
+  const handleAnimationEnd = useCallback(
+    (event: React.AnimationEvent<HTMLElement>) => {
+      if (event.target === event.currentTarget) setEntered(true);
+    },
+    [],
+  );
   const delay = Math.min(index * 0.04, 0.4);
   const style: TileStyle = { "--tile-delay": `${delay}s` };
+  if (entered) style.animation = "none";
 
   return (
     <article
       className="tile"
       style={style}
+      onAnimationEnd={handleAnimationEnd}
       data-kind={media.kind}
       data-fit={media.fit}
       data-error={failed || undefined}

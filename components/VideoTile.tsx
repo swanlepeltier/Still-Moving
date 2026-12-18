@@ -15,7 +15,7 @@ type VideoTileProps = {
   paused: boolean;
   /** The wall is being resized; freeze playback so decoding cannot compete with layout. */
   suspended: boolean;
-  onOpen: (index: number, element: HTMLButtonElement) => void;
+  onOpen: (id: string, element: HTMLButtonElement) => void;
   registerRef: (id: string, element: HTMLButtonElement | null) => void;
 };
 
@@ -35,9 +35,9 @@ export default function VideoTile({
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
-      onOpen(index, event.currentTarget);
+      onOpen(media.id, event.currentTarget);
     },
-    [index, onOpen],
+    [media.id, onOpen],
   );
 
   const [failed, setFailed] = useState(false);

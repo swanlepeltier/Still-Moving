@@ -140,6 +140,16 @@ ffmpeg -i input.mov \
   wall width: one height for the row, widths proportional to each file's aspect.
   A 21:9 clip is wider and shorter than a 16:9 clip at the same row height, and
   a 9:16 clip is narrow and tall. Rows stay flush to both edges.
+- **Shuffle.** The Shuffle button in the wall bar (or the `S` key) reorders every
+  tile with a Fisher-Yates shuffle that never returns the current order. Tiles
+  are keyed by media id, so each one glides from its old slot to its new one
+  through the existing transform/width/height transitions, staggered in a wave
+  (`transitionDelay` and `--shuffle-delay` are set inline on each slot) with a
+  slight `scale` breath on the inner frame and a short spin on the button icon.
+  Decoders pause while the wave is in flight and resume once it settles. An open
+  full-screen frame follows its media by id, and the new order survives window
+  resizes and row-height changes (it resets on reload). With
+  `prefers-reduced-motion: reduce`, the reorder is instant and undecorated.
 - **Row-height slider.** The control in the wall bar sets the target row height
   from 160–360 px (120 px floor on narrow screens). Rows land just under the
   target because they are justified. Short final rows keep the target height and
@@ -175,6 +185,7 @@ ffmpeg -i input.mov \
 | Page padding, gap, colours | `app/globals.css` (`--page-pad`, `--gap`, tokens) |
 | Title/description, fonts | `app/layout.tsx` |
 | Motion timings | `components/Lightbox.tsx`, `components/VideoTile.tsx` |
+| Shuffle duration / stagger | `SHUFFLE_MS`, `SHUFFLE_MAX_DELAY_MS` in `components/VideoWall.tsx`, matching `0.78s` in `app/globals.css` |
 
 The typefaces are self-hosted in `app/fonts` (Instrument Serif, Instrument Sans,
 IBM Plex Mono) so builds do not depend on Google Fonts.

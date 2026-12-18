@@ -330,10 +330,12 @@ body[data-resizing="true"] .live-dot {
 
 .wall-label,
 .wall-hint {
+  flex-shrink: 0;
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 9px;
   letter-spacing: 0.19em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--ink-dim);
 }
 
@@ -353,14 +355,88 @@ body[data-resizing="true"] .live-dot {
   box-shadow: 0 0 9px rgba(217, 244, 95, 0.9);
 }
 
-/* Frame-size control ------------------------------------------------------- */
+/* Shuffle control ---------------------------------------------------------- */
 
 .wall-tools {
   display: flex;
   align-items: center;
-  gap: clamp(18px, 2.4vw, 34px);
+  gap: clamp(16px, 2vw, 30px);
   min-width: 0;
 }
+
+/* Below this width the hint would wrap beside the shuffle button. */
+@media (max-width: 900px) {
+  .wall-hint {
+    display: none;
+  }
+}
+
+.shuffle-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.25s ease,
+    border-color 0.25s ease,
+    color 0.25s ease,
+    transform 0.2s var(--ease-out);
+}
+
+.shuffle-button svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.shuffle-button:hover,
+.shuffle-button[data-active="true"] {
+  border-color: var(--accent);
+  background: rgba(217, 244, 95, 0.08);
+  color: var(--accent);
+}
+
+.shuffle-button:active {
+  transform: scale(0.97);
+}
+
+.shuffle-button[data-active="true"] svg {
+  animation: shuffle-spin 0.78s var(--ease-out);
+}
+
+.shuffle-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.shuffle-button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 4px;
+}
+
+@keyframes shuffle-spin {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  45% {
+    transform: rotate(200deg) scale(1.12);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+/* Frame-size control ------------------------------------------------------- */
 
 .frame-control {
   display: flex;
@@ -474,6 +550,37 @@ body[data-resizing="true"] .live-dot {
 .wall[data-adjusting="true"],
 .wall[data-adjusting="true"] .tile-slot {
   transition-duration: 0.16s;
+}
+
+/* Shuffle: every tile glides to its new slot in a staggered wave (the delay
+   comes from --shuffle-delay) while its inner frame breathes in slightly, so
+   the reorder reads as one fluid gesture. Keep 0.78s in sync with SHUFFLE_MS
+   in components/VideoWall.tsx. */
+.wall[data-shuffling="true"] {
+  transition-duration: 0.78s;
+}
+
+.wall[data-shuffling="true"] .tile-slot {
+  transition-duration: 0.78s;
+  transition-timing-function: cubic-bezier(0.3, 1.18, 0.36, 1);
+  will-change: transform, width, height;
+}
+
+.wall[data-shuffling="true"] .tile {
+  animation: tile-shuffle 0.78s cubic-bezier(0.3, 1.18, 0.36, 1)
+    var(--shuffle-delay, 0ms) both;
+}
+
+@keyframes tile-shuffle {
+  0% {
+    scale: 1;
+  }
+  40% {
+    scale: 0.93;
+  }
+  100% {
+    scale: 1;
+  }
 }
 
 .tile {
@@ -1283,6 +1390,18 @@ body[data-resizing="true"] .live-dot {
     gap: 12px;
   }
 
+  /* Icon-only shuffle on phones: the aria-label keeps the name. */
+  .shuffle-button {
+    justify-content: center;
+    min-width: 40px;
+    min-height: 36px;
+    padding: 7px 11px;
+  }
+
+  .shuffle-button span {
+    display: none;
+  }
+
   .frame-label {
     display: inline;
   }
@@ -1415,7 +1534,14 @@ body[data-resizing="true"] .live-dot {
   }
 
   .tile-slot[data-ready="true"],
-  .wall[data-ready="true"] {
+  .wall[data-ready="true"],
+  .wall[data-shuffling="true"],
+  .wall[data-shuffling="true"] .tile-slot {
     transition: none;
+  }
+
+  .wall[data-shuffling="true"] .tile,
+  .shuffle-button[data-active="true"] svg {
+    animation: none;
   }
 }

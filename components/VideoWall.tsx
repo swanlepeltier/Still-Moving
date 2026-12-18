@@ -6,11 +6,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { MotionConfig } from "motion/react";
 import type { Media } from "@/lib/videos";
 import VideoTile from "./VideoTile";
 import Lightbox from "./Lightbox";
+import { ShuffleIcon } from "./icons";
 
 type Rect = {
   left: number;
@@ -20,7 +22,8 @@ type Rect = {
 };
 
 type ActiveMedia = {
-  index: number;
+  /** Media id, so an open frame follows its item through a shuffle. */
+  id: string;
   originRect: Rect;
   /** Tile playback position when the frame was opened. */
   startTime: number;
@@ -54,6 +57,11 @@ const MAX_ASPECT = 4;
 // A final row this close to full width is justified; anything shorter stays at
 // the target height and is centered, like the last line of a paragraph.
 const LAST_ROW_JUSTIFY_RATIO = 0.86;
+// Shuffle timing: each tile glides for SHUFFLE_MS and starts after a staggered
+// delay capped at SHUFFLE_MAX_DELAY_MS. Keep these in sync with globals.css.
+const SHUFFLE_MS = 780;
+const SHUFFLE_MAX_DELAY_MS = 360;
+const SHUFFLE_SETTLE_MS = SHUFFLE_MS + SHUFFLE_MAX_DELAY_MS + 260;
 
 // useLayoutEffect is client-only; this keeps SSR quiet.
 const useIsomorphicLayoutEffect =
@@ -61,6 +69,36 @@ const useIsomorphicLayoutEffect =
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
+}
+
+/** Fisher-Yates copy; never returns the current order when a change is possible. */
+function shuffled(items: Media[]) {
+  if (items.length < 2) return items;
+  const next = [...items];
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    for (let index = next.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(Math.random() * (index + 1));
+      [next[index], next[swap]] = [next[swap], next[index]];
+    }
+    const changed = next.some((item, index) => item.id !== items[index].id);
+    if (changed) return next;
+  }
+  // Pathological luck (or many identical ids): a rotation always changes order.
+  return [next[next.length - 1], ...next.slice(0, -1)];
+}
+
+/** Deterministic micro-jitter so tiles in the same wave do not move in lockstep. */
+function idJitter(id: string) {
+  let hash = 0;
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) % 997;
+  }
+  return (hash % 70) + (Math.round(hash / 7) % 30);
+}
+
+/** Staggered wave: tiles leave in reading order with a little organic jitter. */
+function shuffleDelay(index: number, id: string) {
+  return Math.min(SHUFFLE_MAX_DELAY_MS, index * 26) + idJitter(id);
 }
 
 /**
@@ -153,6 +191,12 @@ function buildLayout(
 export default function VideoWall({ media }: { media: Media[] }) {
   const wallRef = useRef<HTMLDivElement>(null);
   const tileRefs = useRef(new Map<string, HTMLButtonElement>());
+  // Display order, owned on the client so shuffle survives resizes and
+  // row-height changes. Reset whenever a new scan hands down a new library.
+  const [items, setItems] = useState(media);
+  const [shuffling, setShuffling] = useState(false);
+  const [shuffleCount, setShuffleCount] = useState(0);
+  const shuffleSettle = useRef(0);
   const [metrics, setMetrics] = useState({
     width: FALLBACK_WIDTH,
     gap: 20,
@@ -169,8 +213,55 @@ export default function VideoWall({ media }: { media: Media[] }) {
   const sizeSettle = useRef(0);
 
   useEffect(() => {
-    return () => window.clearTimeout(sizeSettle.current);
+    setItems(media);
+    setShuffleCount(0);
+  }, [media]);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(sizeSettle.current);
+      window.clearTimeout(shuffleSettle.current);
+    };
   }, []);
+
+  const shuffle = useCallback(() => {
+    setItems((current) => shuffled(current));
+    setShuffleCount((count) => count + 1);
+    setShuffling(true);
+    window.clearTimeout(shuffleSettle.current);
+    // With reduced motion the reorder snaps instantly: no need to hold the
+    // tiles suspended for the length of an animation nobody will see.
+    const reduced = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    shuffleSettle.current = window.setTimeout(
+      () => setShuffling(false),
+      reduced ? 60 : SHUFFLE_SETTLE_MS,
+    );
+  }, []);
+
+  // "S" shuffles the wall, unless the user is typing somewhere or the frame is
+  // open (the full-screen view owns the keyboard then).
+  useEffect(() => {
+    if (active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "s" || event.repeat) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable ||
+          target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
+      ) {
+        return;
+      }
+      shuffle();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [active, shuffle]);
 
   const changeRowHeight = useCallback((value: number) => {
     setRowHeight(value);
@@ -260,7 +351,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
   );
 
   const layout = buildLayout(
-    media,
+    items,
     metrics.width,
     metrics.gap,
     targetHeight,
@@ -275,7 +366,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
   );
 
   const openMedia = useCallback(
-    (index: number, element: HTMLButtonElement) => {
+    (id: string, element: HTMLButtonElement) => {
       const rect = element.getBoundingClientRect();
       const tileVideo = element.closest(".tile")?.querySelector("video");
       const startTime =
@@ -284,7 +375,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
           : 0;
 
       setActive({
-        index,
+        id,
         startTime,
         originRect: {
           left: rect.left,
@@ -302,7 +393,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
       return { left: 0, top: 0, width: 0, height: 0 };
     }
 
-    const element = tileRefs.current.get(media[active.index]?.id ?? "");
+    const element = tileRefs.current.get(active.id);
     if (!element) return active.originRect;
 
     const rect = element.getBoundingClientRect();
@@ -312,7 +403,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
       width: rect.width,
       height: rect.height,
     };
-  }, [active, media]);
+  }, [active]);
 
   const exitLightbox = useCallback(
     (position: number) => {
@@ -320,11 +411,9 @@ export default function VideoWall({ media }: { media: Media[] }) {
       setActive(null);
 
       if (!current) return;
-      const id = media[current.index]?.id;
-      if (!id) return;
 
       // Hand the lightbox position back to the tile before the wall resumes.
-      const tile = tileRefs.current.get(id);
+      const tile = tileRefs.current.get(current.id);
       const tileVideo = tile?.closest(".tile")?.querySelector("video");
       if (tileVideo && position > 0) {
         const duration = tileVideo.duration;
@@ -341,13 +430,16 @@ export default function VideoWall({ media }: { media: Media[] }) {
       // The wall is inert while the frame is open, so the browser cannot return
       // focus on its own. Hand it back to the tile that launched the frame once
       // that inert state has been removed.
-      requestAnimationFrame(() => tileRefs.current.get(id)?.focus());
+      requestAnimationFrame(() => tileRefs.current.get(current.id)?.focus());
     },
-    [active, media],
+    [active],
   );
 
-  const hasMedia = media.length > 0;
-  const activeMedia = active ? media[active.index] : null;
+  const hasMedia = items.length > 0;
+  const activeIndex = active
+    ? items.findIndex((item) => item.id === active.id)
+    : -1;
+  const activeMedia = activeIndex >= 0 ? items[activeIndex] : null;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -396,7 +488,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
               <dl className="specs" aria-label="Wall details">
                 <div className="spec">
                   <dt>Frames</dt>
-                  <dd>{pad(media.length)}</dd>
+                  <dd>{pad(items.length)}</dd>
                 </div>
                 <div className="spec">
                   <dt>Rows</dt>
@@ -413,6 +505,18 @@ export default function VideoWall({ media }: { media: Media[] }) {
           <div className="wall-bar">
             <span className="wall-label">01 / The wall</span>
             <div className="wall-tools">
+              <button
+                type="button"
+                className="shuffle-button"
+                onClick={shuffle}
+                disabled={!hasMedia}
+                data-active={shuffling ? "true" : undefined}
+                aria-label="Shuffle the wall"
+                title="Shuffle the wall (S)"
+              >
+                <ShuffleIcon />
+                <span>Shuffle</span>
+              </button>
               <label className="frame-control">
                 <span className="frame-label">Row height</span>
                 <input
@@ -443,28 +547,35 @@ export default function VideoWall({ media }: { media: Media[] }) {
               ref={wallRef}
               data-ready={layoutReady ? "true" : "false"}
               data-adjusting={adjusting ? "true" : undefined}
+              data-shuffling={shuffling ? "true" : undefined}
               style={{ height: layout.height || undefined }}
             >
-              {media.map((item, index) => {
+              {items.map((item, index) => {
                 const position = layout.tiles[index];
                 if (!position) return null;
+                const delay = shuffling ? shuffleDelay(index, item.id) : 0;
+                const slotStyle: CSSProperties & { "--shuffle-delay"?: string } = {
+                  width: position.width,
+                  height: position.height,
+                  transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
+                };
+                if (shuffling) {
+                  slotStyle.transitionDelay = `${delay}ms`;
+                  slotStyle["--shuffle-delay"] = `${delay}ms`;
+                }
                 return (
                   <div
                     key={item.id}
                     className="tile-slot"
                     data-ready={layoutReady ? "true" : "false"}
-                    style={{
-                      width: position.width,
-                      height: position.height,
-                      transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
-                    }}
+                    style={slotStyle}
                   >
                     <VideoTile
                       media={item}
                       index={index}
-                      hidden={active?.index === index}
+                      hidden={active?.id === item.id}
                       paused={active !== null}
-                      suspended={resizing || adjusting}
+                      suspended={resizing || adjusting || shuffling}
                       onOpen={openMedia}
                       registerRef={registerRef}
                     />
@@ -498,7 +609,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
           </div>
           <div className="footer-meta">
             <span>
-              Frames <span className="footer-value">{pad(media.length)}</span>
+              Frames <span className="footer-value">{pad(items.length)}</span>
             </span>
             <span>
               Rows <span className="footer-value">{pad(layout.rows)}</span>
@@ -508,11 +619,15 @@ export default function VideoWall({ media }: { media: Media[] }) {
         </footer>
       </div>
 
+      <span className="sr-only" aria-live="polite">
+        {shuffleCount > 0 ? `Wall shuffled (${shuffleCount})` : ""}
+      </span>
+
       {active && activeMedia ? (
         <Lightbox
           media={activeMedia}
-          index={active.index}
-          total={media.length}
+          index={activeIndex}
+          total={items.length}
           originRect={active.originRect}
           getReturnRect={getReturnRect}
           startTime={active.startTime}

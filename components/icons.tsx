@@ -1,3 +1,24 @@
+export function ShuffleIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M2 5h2.4c1 0 1.9.4 2.5 1.2l2.3 3.5c.6.8 1.5 1.3 2.5 1.3H14M2 11h2.4c1 0 1.9-.4 2.5-1.2l2.3-3.5C9.8 5.5 10.7 5 11.7 5H14"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="m12.3 3.1 1.8 1.9-1.8 1.9m0 4.1 1.8 1.9-1.8 1.9"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function ExpandIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" {...props}>

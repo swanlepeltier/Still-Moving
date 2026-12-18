@@ -19,8 +19,19 @@ export type Media = {
   kind: MediaKind;
   width: number;
   height: number;
-  /** width / height, used to lay out aspect-true tiles. */
+  /**
+   * Layout aspect ratio: the file's real width / height, clamped to
+   * [MIN_LAYOUT_ASPECT, MAX_LAYOUT_ASPECT] so a strip-like file (10000 x 10)
+   * cannot create a zero-pixel or wall-wide tile.
+   */
   aspect: number;
+  /**
+   * How the media should fill its tile and full-screen frame. "cover" is the
+   * normal case (tile matches the file). "contain" is used when the real aspect
+   * had to be clamped: the file is letterboxed on the dark ground instead of
+   * being cropped.
+   */
+  fit: "cover" | "contain";
 };
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".webm", ".ogv", ".mov", ".m4v"]);
@@ -37,6 +48,14 @@ const IMAGE_EXTENSIONS = new Set([
 ]);
 
 const FALLBACK_DIMENSIONS = { width: 1600, height: 1000 };
+// Real content spans roughly 9:21 portrait to 32:9 panorama. Anything past
+// 1:4 / 4:1 is treated as an exotic file: the layout keeps the real frame but
+// fits it inside a sane, tappable tile instead of honouring a 1000:1 strip.
+const MIN_LAYOUT_ASPECT = 1 / 4;
+const MAX_LAYOUT_ASPECT = 4;
+// Browsers cannot decode frames anywhere near this; a larger number coming out
+// of ffprobe is corrupt metadata, not a usable video.
+const MAX_SOURCE_EDGE = 32_768;
 const PROBE_CONCURRENCY = 6;
 const PROBE_TIMEOUT_MS = 5_000;
 
@@ -75,6 +94,28 @@ function publicUrl(kind: RootKind | "posters", relative: string) {
     .split("/")
     .map((segment) => encodeURIComponent(segment))
     .join("/")}`;
+}
+
+/**
+ * Turns probed dimensions into layout geometry. The real aspect is preserved
+ * whenever it is usable; degenerate ratios (ultra-wide strips, 1 x 10000
+ * panoramas, bogus metadata) are clamped and flagged "contain" so the media is
+ * letterboxed instead of cropped or crushed into a sub-pixel tile.
+ */
+export function layoutGeometry(width: number, height: number) {
+  const rawAspect = width / height;
+  if (!Number.isFinite(rawAspect) || rawAspect <= 0) {
+    const fallback = FALLBACK_DIMENSIONS.width / FALLBACK_DIMENSIONS.height;
+    return { aspect: fallback, fit: "cover" as const };
+  }
+  const clamped = Math.min(
+    MAX_LAYOUT_ASPECT,
+    Math.max(MIN_LAYOUT_ASPECT, rawAspect),
+  );
+  return {
+    aspect: clamped,
+    fit: clamped === rawAspect ? ("cover" as const) : ("contain" as const),
+  };
 }
 
 function extensionKind(name: string): MediaKind | null {
@@ -177,20 +218,29 @@ function probe(file: string): Promise<Dimensions | null> {
     let settled = false;
     let output = "";
 
-    const child = spawn(
-      "ffprobe",
-      [
-        "-v",
-        "error",
-        "-select_streams",
-        "v:0",
-        "-show_streams",
-        "-of",
-        "json",
-        file,
-      ],
-      { stdio: ["ignore", "pipe", "ignore"] },
-    );
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(
+        "ffprobe",
+        [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:0",
+          "-show_streams",
+          "-of",
+          "json",
+          file,
+        ],
+        { stdio: ["ignore", "pipe", "ignore"] },
+      );
+    } catch {
+      // spawn() can throw synchronously (ENAMETOOLONG, invalid path...). Resolve
+      // to null so one odd file degrades to the fallback instead of rejecting
+      // getMedia() and turning the whole page into a 500.
+      resolve(null);
+      return;
+    }
 
     const finish = (value: Dimensions | null) => {
       if (settled) return;
@@ -228,7 +278,9 @@ function probe(file: string): Promise<Dimensions | null> {
           !Number.isFinite(width) ||
           !Number.isFinite(height) ||
           width <= 0 ||
-          height <= 0
+          height <= 0 ||
+          width > MAX_SOURCE_EDGE ||
+          height > MAX_SOURCE_EDGE
         ) {
           finish(null);
           return;
@@ -341,43 +393,56 @@ export async function getMedia(): Promise<Media[]> {
     }),
   );
 
-  return Promise.all(
-    candidates.map(async (candidate) => {
-      const extension = path.extname(candidate.relative);
-      const base = candidate.relative.slice(0, -extension.length);
-      const segments = candidate.relative.split("/");
-      const directory = segments.slice(0, -1).join("/");
-      const dimensions = await measure(candidate.absolute);
+  const built = await Promise.all(
+    candidates.map(async (candidate): Promise<Media | null> => {
+      try {
+        const extension = path.extname(candidate.relative);
+        const base = candidate.relative.slice(0, -extension.length);
+        const segments = candidate.relative.split("/");
+        const directory = segments.slice(0, -1).join("/");
+        const dimensions = await measure(candidate.absolute);
+        const { aspect, fit } = layoutGeometry(
+          dimensions.width,
+          dimensions.height,
+        );
 
-      let poster: string | null = null;
-      if (candidate.kind === "video") {
-        // Keep the media path, swapping only the extension. Mirroring folders
-        // avoids the old "a__b.jpg" collision between archive/b.mp4 and a
-        // top-level file literally named a__b.mp4.
-        const posterRelative = `${base}.jpg`;
-        if (await exists(path.join(posterRoot, posterRelative))) {
-          poster = publicUrl("posters", posterRelative);
+        let poster: string | null = null;
+        if (candidate.kind === "video") {
+          // Keep the media path, swapping only the extension. Mirroring folders
+          // avoids the old "a__b.jpg" collision between archive/b.mp4 and a
+          // top-level file literally named a__b.mp4.
+          const posterRelative = `${base}.jpg`;
+          if (await exists(path.join(posterRoot, posterRelative))) {
+            poster = publicUrl("posters", posterRelative);
+          }
         }
-      }
 
-      return {
-        id: candidate.relative,
-        title: titleFromFilename(path.basename(base)),
-        src: publicUrl(candidate.root, candidate.relative),
-        poster,
-        filename: segments[segments.length - 1],
-        collection:
-          directory === ""
-            ? null
-            : directory
-                .split("/")
-                .map(titleFromFilename)
-                .join(" / "),
-        kind: candidate.kind,
-        width: dimensions.width,
-        height: dimensions.height,
-        aspect: dimensions.width / dimensions.height,
-      } satisfies Media;
+        return {
+          id: candidate.relative,
+          title: titleFromFilename(path.basename(base)),
+          src: publicUrl(candidate.root, candidate.relative),
+          poster,
+          filename: segments[segments.length - 1],
+          collection:
+            directory === ""
+              ? null
+              : directory
+                  .split("/")
+                  .map(titleFromFilename)
+                  .join(" / "),
+          kind: candidate.kind,
+          width: dimensions.width,
+          height: dimensions.height,
+          aspect,
+          fit,
+        } satisfies Media;
+      } catch {
+        // A single unreadable file is dropped from the wall; the rest of the
+        // library still renders.
+        return null;
+      }
     }),
   );
+
+  return built.filter((item): item is Media => item !== null);
 }

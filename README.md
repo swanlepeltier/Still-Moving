@@ -75,8 +75,15 @@ Poster generation can be forced with `FORCE=1 npm run posters`.
 
 ### Recommended source format
 
-Any aspect ratio works: the wall asks `ffprobe` for each file's dimensions and
-gives it a tile of that shape. For a light, fast wall:
+Any normal aspect ratio works: the wall asks `ffprobe` for each file's
+dimensions and gives it a tile of that shape (9:21 portrait to 32:9 panorama).
+Files outside 1:4 to 4:1 (strip screenshots, 1 x 10000 panoramas, corrupt
+metadata) are clamped to that band and letterboxed on the tile ground with
+`object-fit: contain`, so they stay visible and clickable instead of becoming a
+zero-pixel sliver or crashing the renderer. A file the browser cannot decode
+(wrong codec, truncated download) keeps its poster, stops loading and is
+labelled "Unsupported format" on hover and in the full-screen view. For a
+light, fast wall:
 
 ```bash
 ffmpeg -i input.mov \
@@ -100,7 +107,14 @@ ffmpeg -i input.mov \
 - **Dimensions, cached.** Each file is probed once per version (path + mtime +
   size) with bounded concurrency and an in-memory cache. Failures fall back to
   16:10, so a missing `ffprobe` degrades instead of breaking the wall. Video
-  rotation metadata is applied.
+  rotation metadata is applied, impossible dimensions (over 32768 px, zero,
+  non-numeric) are rejected, and a single file that fails to build is dropped
+  rather than failing the whole scan.
+- **Hostile formats contained.** Layout aspect is clamped to 1:4 to 4:1 on the
+  server (`layoutGeometry` in `lib/videos.ts`) and again in the wall and
+  lightbox, so no input can produce a sub-pixel tile or a non-finite frame.
+  `<video>` error events are handled in both the tile and the full-screen view.
+  `app/error.tsx` is a last-resort boundary instead of a blank page.
 - **Poster-first tiles.** Posters are small JPEGs, lazily decoded. Videos are not
   requested until a tile is within 500 px of the viewport. Stills load lazily
   and need no poster.

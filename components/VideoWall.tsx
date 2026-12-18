@@ -47,6 +47,10 @@ const NARROW_ROW_HEIGHT = 120;
 const NARROW_WALL_WIDTH = 720;
 const FALLBACK_ASPECT = 16 / 10;
 const FALLBACK_WIDTH = 1200;
+// Mirrors the server clamp in lib/videos.ts. Repeated here so the layout can
+// never be driven by a non-finite or degenerate ratio, whatever reaches it.
+const MIN_ASPECT = 1 / 4;
+const MAX_ASPECT = 4;
 // A final row this close to full width is justified; anything shorter stays at
 // the target height and is centered, like the last line of a paragraph.
 const LAST_ROW_JUSTIFY_RATIO = 0.86;
@@ -57,6 +61,15 @@ const useIsomorphicLayoutEffect =
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
+}
+
+/**
+ * Aspect ratio that is safe to lay out with: finite, positive and clamped to
+ * a range where every tile has a real, clickable size.
+ */
+function safeAspect(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return FALLBACK_ASPECT;
+  return Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, value));
 }
 
 /**
@@ -74,7 +87,7 @@ function buildLayout(
   gap: number,
   targetHeight: number,
 ): Layout {
-  if (items.length === 0 || width <= 0) {
+  if (items.length === 0 || !Number.isFinite(width) || width <= 0) {
     return { tiles: [], rows: 0, height: 0 };
   }
 
@@ -99,7 +112,7 @@ function buildLayout(
 
     let x = offset;
     for (let index = rowStart; index <= end; index += 1) {
-      let tileWidth = (items[index].aspect || FALLBACK_ASPECT) * height;
+      let tileWidth = safeAspect(items[index].aspect) * height;
       // Snap the final tile to the row's right edge so float math cannot leave
       // a hairline gap on a full-bleed row.
       if (index === end) {
@@ -116,7 +129,7 @@ function buildLayout(
   };
 
   for (let index = 0; index < items.length; index += 1) {
-    aspectSum += items[index].aspect || FALLBACK_ASPECT;
+    aspectSum += safeAspect(items[index].aspect);
     const count = index - rowStart + 1;
     const naturalWidth = aspectSum * targetHeight + gap * (count - 1);
     if (naturalWidth >= width) {
@@ -264,9 +277,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
   const openMedia = useCallback(
     (index: number, element: HTMLButtonElement) => {
       const rect = element.getBoundingClientRect();
-      const tileVideo = element
-        .closest(".tile")
-        ?.querySelector("video");
+      const tileVideo = element.closest(".tile")?.querySelector("video");
       const startTime =
         tileVideo && Number.isFinite(tileVideo.currentTime)
           ? tileVideo.currentTime

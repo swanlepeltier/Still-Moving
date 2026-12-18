@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 
 type LazyVideoProps = {
@@ -10,6 +10,8 @@ type LazyVideoProps = {
   paused: boolean;
   /** Pause while the wall is mid-resize; the current frame stays on screen. */
   suspended?: boolean;
+  /** Called once when the browser cannot decode the file. */
+  onError?: () => void;
   className?: string;
 };
 
@@ -25,22 +27,34 @@ type LazyVideoProps = {
  *   tiles still glide, and it resumes ~200ms after the drag stops.
  * - With reduced motion enabled, the tile stays a still image; the full-screen
  *   view offers a play control instead.
+ * - A file the browser cannot decode (corrupt, exotic codec) stops loading and
+ *   keeps its poster instead of retrying behind the scenes or throwing.
  */
 export default function LazyVideo({
   src,
   poster,
   paused,
   suspended = false,
+  onError,
   className,
 }: LazyVideoProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
   const [shouldLoad, setShouldLoad] = useState(false);
   const [inView, setInView] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
   const reducedMotion = useReducedMotion();
 
+  const handleError = useCallback(() => {
+    setFailed(true);
+    onErrorRef.current?.();
+  }, []);
+
   useEffect(() => {
+    if (failed) return;
     const host = hostRef.current;
     if (!host) return;
 
@@ -56,10 +70,10 @@ export default function LazyVideo({
 
     loadObserver.observe(host);
     return () => loadObserver.disconnect();
-  }, []);
+  }, [failed]);
 
   useEffect(() => {
-    if (!shouldLoad) return;
+    if (!shouldLoad || failed) return;
     const host = hostRef.current;
     if (!host) return;
 
@@ -70,13 +84,14 @@ export default function LazyVideo({
 
     playObserver.observe(host);
     return () => playObserver.disconnect();
-  }, [shouldLoad]);
+  }, [shouldLoad, failed]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
-    const shouldPlay = shouldLoad && inView && !paused && !suspended && !reducedMotion;
+    const shouldPlay =
+      shouldLoad && inView && !paused && !suspended && !reducedMotion && !failed;
     if (!shouldPlay) {
       video.pause();
       return;
@@ -89,7 +104,7 @@ export default function LazyVideo({
     resume();
     document.addEventListener("visibilitychange", resume);
     return () => document.removeEventListener("visibilitychange", resume);
-  }, [shouldLoad, inView, paused, suspended, reducedMotion]);
+  }, [shouldLoad, inView, paused, suspended, reducedMotion, failed]);
 
   return (
     <div ref={hostRef} className={`lazy-video ${className ?? ""}`}>
@@ -110,7 +125,7 @@ export default function LazyVideo({
       <video
         ref={videoRef}
         className={`lazy-media${playing ? " is-playing" : ""}`}
-        src={shouldLoad ? src : undefined}
+        src={shouldLoad && !failed ? src : undefined}
         preload={inView ? "auto" : "metadata"}
         muted
         loop
@@ -119,6 +134,7 @@ export default function LazyVideo({
         tabIndex={-1}
         aria-hidden="true"
         onPlaying={() => setPlaying(true)}
+        onError={shouldLoad ? handleError : undefined}
       />
     </div>
   );

@@ -41,6 +41,10 @@ const OPEN_SPRING = {
 const CLOSE_EASE = [0.32, 0.72, 0, 1] as const;
 
 const FALLBACK_ASPECT = 16 / 10;
+// Same sane band the wall and lib/videos.ts use, so a strip-like file still
+// gets a usable full-screen frame instead of a one-pixel sliver.
+const MIN_ASPECT = 1 / 4;
+const MAX_ASPECT = 4;
 
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
@@ -77,6 +81,7 @@ export default function Lightbox({
   const [paused, setPaused] = useState(Boolean(reducedMotion));
   const [muted, setMuted] = useState(true);
   const [ready, setReady] = useState(false);
+  const [videoError, setVideoError] = useState(false);
   const [closing, setClosing] = useState(false);
   const [exitRect, setExitRect] = useState<Rect>(originRect);
   const [time, setTime] = useState(0);
@@ -246,8 +251,12 @@ export default function Lightbox({
   );
 
   // Fit the frame to the file's own aspect inside the viewport padding, so the
-  // media fills it edge to edge instead of sitting in letterbox bars.
-  const aspect = media.aspect > 0 ? media.aspect : FALLBACK_ASPECT;
+  // media fills it edge to edge instead of sitting in letterbox bars. Exotic
+  // ratios are clamped to the same band as the wall and letterboxed ("contain").
+  const aspect =
+    Number.isFinite(media.aspect) && media.aspect > 0
+      ? Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, media.aspect))
+      : FALLBACK_ASPECT;
   const availableWidth = Math.max(0, viewport.width - pad * 2);
   const availableHeight = Math.max(0, viewport.height - pad * 2);
   const openWidth = Math.min(availableWidth, availableHeight * aspect);
@@ -271,6 +280,8 @@ export default function Lightbox({
     <div
       className="lightbox"
       data-kind={media.kind}
+      data-fit={media.fit}
+      data-error={videoError || undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby="lightbox-title"
@@ -313,6 +324,11 @@ export default function Lightbox({
               playsInline
               preload="auto"
               onLoadedMetadata={primeVideo}
+              onError={() => {
+                setVideoError(true);
+                setReady(false);
+                setPaused(true);
+              }}
               onDurationChange={() => {
                 const element = videoRef.current;
                 if (element && Number.isFinite(element.duration)) {
@@ -355,7 +371,7 @@ export default function Lightbox({
             <CloseIcon />
           </button>
 
-          {isVideo && paused ? (
+          {isVideo && paused && !videoError ? (
             <button
               type="button"
               className="lightbox-center-play"
@@ -377,11 +393,17 @@ export default function Lightbox({
                 {media.title}
               </h2>
               <p className="lightbox-file">{media.filename}</p>
+              {videoError ? (
+                <p className="lightbox-error" role="status">
+                  This browser cannot decode this file. Its poster is shown
+                  instead.
+                </p>
+              ) : null}
             </div>
 
             <div className="lightbox-actions">
               <span className="lightbox-hint">Esc / click outside</span>
-              {isVideo ? (
+              {isVideo && !videoError ? (
                 <>
                   <button
                     type="button"
@@ -405,7 +427,7 @@ export default function Lightbox({
               ) : null}
             </div>
 
-            {isVideo ? (
+            {isVideo && !videoError ? (
               <div className="lightbox-scrubber">
                 <span className="lightbox-time">{formatTime(time)}</span>
                 <input

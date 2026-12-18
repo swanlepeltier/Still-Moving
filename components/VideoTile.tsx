@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { motion } from "motion/react";
 import type { Media } from "@/lib/videos";
 import LazyVideo from "./LazyVideo";
@@ -40,12 +40,17 @@ export default function VideoTile({
     [index, onOpen],
   );
 
+  const [failed, setFailed] = useState(false);
+  const handleError = useCallback(() => setFailed(true), []);
+
   const delay = Math.min(index * 0.04, 0.4);
 
   return (
     <motion.article
       className="tile"
       data-kind={media.kind}
+      data-fit={media.fit}
+      data-error={failed || undefined}
       data-hidden={hidden || undefined}
       aria-hidden={hidden || undefined}
       initial={{ opacity: 0, y: 22 }}
@@ -72,6 +77,7 @@ export default function VideoTile({
             poster={media.poster}
             paused={paused}
             suspended={suspended}
+            onError={handleError}
             className="tile-video"
           />
         )}
@@ -91,7 +97,11 @@ export default function VideoTile({
         ) : null}
         <h2 className="tile-title">{media.title}</h2>
         <span className="tile-meta">
-          {media.kind === "video" ? "Muted loop" : "Still"}
+          {media.kind === "video"
+            ? failed
+              ? "Unsupported format"
+              : "Muted loop"
+            : "Still"}
         </span>
       </div>
 

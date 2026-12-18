@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { motion } from "motion/react";
+import { memo, useCallback, useState, type CSSProperties } from "react";
 import type { Media } from "@/lib/videos";
 import LazyVideo from "./LazyVideo";
 import { ExpandIcon } from "./icons";
 
-const EASE = [0.22, 1, 0.36, 1] as const;
+type TileStyle = CSSProperties & { "--tile-delay"?: string };
 
 type VideoTileProps = {
   media: Media;
@@ -19,7 +18,7 @@ type VideoTileProps = {
   registerRef: (id: string, element: HTMLButtonElement | null) => void;
 };
 
-export default function VideoTile({
+function VideoTile({
   media,
   index,
   hidden,
@@ -43,22 +42,21 @@ export default function VideoTile({
   const [failed, setFailed] = useState(false);
   const handleError = useCallback(() => setFailed(true), []);
 
+  // Entrance is a plain CSS animation (see .tile / @keyframes tile-enter in
+  // globals.css): no Motion component or JS-driven animation per tile, so a
+  // large wall mounts without a burst of script work.
   const delay = Math.min(index * 0.04, 0.4);
+  const style: TileStyle = { "--tile-delay": `${delay}s` };
 
   return (
-    <motion.article
+    <article
       className="tile"
+      style={style}
       data-kind={media.kind}
       data-fit={media.fit}
       data-error={failed || undefined}
       data-hidden={hidden || undefined}
       aria-hidden={hidden || undefined}
-      initial={{ opacity: 0, y: 22 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        opacity: { duration: 0.65, delay, ease: EASE },
-        y: { duration: 0.75, delay, ease: EASE },
-      }}
     >
       <div className="tile-media">
         {media.kind === "image" ? (
@@ -118,6 +116,11 @@ export default function VideoTile({
             : `Open ${media.title} full screen`
         }
       />
-    </motion.article>
+    </article>
   );
 }
+
+// Tile props are primitives plus the stable media object and memoized
+// callbacks, so the wall's own state changes (resize, adjust, lightbox) only
+// re-render the tiles whose props actually changed.
+export default memo(VideoTile);

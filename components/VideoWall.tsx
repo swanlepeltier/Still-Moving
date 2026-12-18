@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -369,11 +370,11 @@ export default function VideoWall({ media }: { media: Media[] }) {
     MAX_ROW_HEIGHT,
   );
 
-  const layout = buildLayout(
-    items,
-    metrics.width,
-    metrics.gap,
-    targetHeight,
+  // Geometry only depends on the displayed order and the measured wall, so a
+  // lightbox open/close or a hover-driven render never re-solves every row.
+  const layout = useMemo(
+    () => buildLayout(items, metrics.width, metrics.gap, targetHeight),
+    [items, metrics.width, metrics.gap, targetHeight],
   );
 
   const registerRef = useCallback(

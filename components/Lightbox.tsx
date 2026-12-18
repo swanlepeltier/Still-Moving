@@ -217,22 +217,19 @@ export default function Lightbox({
     if (element) element.muted = muted;
   }, [muted]);
 
-  // The range follows playback without re-rendering for every decoded frame.
+  // The range follows playback at 10 Hz without re-rendering for every decoded
+  // frame. A plain interval wakes the main thread only when it samples; the
+  // old requestAnimationFrame loop ran (and was cancelled) on every vsync.
   useEffect(() => {
     if (!isVideo || paused || closing) return;
-    let frame = 0;
-    let last = 0;
 
-    const tick = (now: number) => {
-      frame = requestAnimationFrame(tick);
-      if (now - last < 100) return;
-      last = now;
+    const sample = () => {
       const element = videoRef.current;
       if (element && !element.seeking) setTime(element.currentTime);
     };
 
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    const timer = window.setInterval(sample, 100);
+    return () => window.clearInterval(timer);
   }, [closing, isVideo, paused]);
 
   const seekTo = useCallback((next: number) => {

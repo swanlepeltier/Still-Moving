@@ -15,6 +15,81 @@ type LazyVideoProps = {
   className?: string;
 };
 
+/* --------------------------------------------------------------------------
+ * Shared observers
+ *
+ * A wall can hold dozens of videos, and each one needs the same two checks:
+ * "near the viewport yet?" and "actually on screen?". Creating two
+ * IntersectionObservers per tile meant 2N observers and 2N callbacks for what
+ * is one geometric question. These module-level observers watch every tile at
+ * once and dispatch to the registered callback; they are torn down when the
+ * last tile unregisters, so nothing leaks between navigations.
+ * ------------------------------------------------------------------------ */
+
+type LoadCallback = () => void;
+type ViewCallback = (inView: boolean) => void;
+
+const loadCallbacks = new Map<Element, LoadCallback>();
+let loadObserver: IntersectionObserver | null = null;
+
+function watchLoad(element: Element, callback: LoadCallback) {
+  if (!loadObserver) {
+    loadObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const notify = loadCallbacks.get(entry.target);
+          if (!notify) continue;
+          loadCallbacks.delete(entry.target);
+          loadObserver?.unobserve(entry.target);
+          notify();
+        }
+      },
+      { rootMargin: "500px 0px" },
+    );
+  }
+  loadCallbacks.set(element, callback);
+  loadObserver.observe(element);
+
+  return () => {
+    loadCallbacks.delete(element);
+    loadObserver?.unobserve(element);
+    if (loadCallbacks.size === 0) {
+      loadObserver?.disconnect();
+      loadObserver = null;
+    }
+  };
+}
+
+const viewCallbacks = new Map<Element, ViewCallback>();
+let viewObserver: IntersectionObserver | null = null;
+
+function watchView(element: Element, callback: ViewCallback) {
+  if (!viewObserver) {
+    viewObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const notify = viewCallbacks.get(entry.target);
+          if (!notify) continue;
+          notify(entry.isIntersecting && entry.intersectionRatio > 0.12);
+        }
+      },
+      { threshold: [0, 0.12, 0.5] },
+    );
+  }
+  viewCallbacks.set(element, callback);
+  viewObserver.observe(element);
+
+  return () => {
+    viewCallbacks.delete(element);
+    viewObserver?.unobserve(element);
+    if (viewCallbacks.size === 0) {
+      viewObserver?.disconnect();
+      viewObserver = null;
+    }
+  };
+}
+
 /**
  * Poster-first, viewport-aware video.
  *
@@ -58,33 +133,16 @@ export default function LazyVideo({
     if (failed) return;
     const host = hostRef.current;
     if (!host) return;
-
-    const loadObserver = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setShouldLoad(true);
-          loadObserver.disconnect();
-        }
-      },
-      { rootMargin: "500px 0px" },
-    );
-
-    loadObserver.observe(host);
-    return () => loadObserver.disconnect();
+    return watchLoad(host, () => setShouldLoad(true));
   }, [failed]);
 
   useEffect(() => {
     if (!shouldLoad || failed) return;
     const host = hostRef.current;
     if (!host) return;
-
-    const playObserver = new IntersectionObserver(
-      ([entry]) => setInView(entry.isIntersecting && entry.intersectionRatio > 0.12),
-      { threshold: [0, 0.12, 0.5] },
+    return watchView(host, (visible) =>
+      setInView((current) => (current === visible ? current : visible)),
     );
-
-    playObserver.observe(host);
-    return () => playObserver.disconnect();
   }, [shouldLoad, failed]);
 
   useEffect(() => {

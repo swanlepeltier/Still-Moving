@@ -70,6 +70,9 @@ type Candidate = {
   absolute: string;
   root: RootKind;
   kind: MediaKind;
+  /** Captured during the folder walk so measuring never stats the file twice. */
+  mtimeMs: number;
+  size: number;
 };
 
 export type Dimensions = { width: number; height: number };
@@ -189,7 +192,14 @@ async function collect(
       // public/media is scanned first and wins over the legacy folder when both
       // hold the same relative path.
       if (!out.has(relative)) {
-        out.set(relative, { relative, absolute, root: rootKind, kind });
+        out.set(relative, {
+          relative,
+          absolute,
+          root: rootKind,
+          kind,
+          mtimeMs: stats.mtimeMs,
+          size: stats.size,
+        });
       }
     }
   }
@@ -317,6 +327,9 @@ function probe(file: string): Promise<Dimensions | null> {
 }
 
 const dimensionsCache = new Map<string, Dimensions>();
+// file path -> the cache key currently stored for it, so a re-encoded file
+// evicts its stale entry in O(1) instead of scanning the whole cache per probe.
+const keyByFile = new Map<string, string>();
 const pendingProbes = new Map<string, Promise<Dimensions>>();
 let warnedProbeFailure = false;
 
@@ -324,13 +337,22 @@ let warnedProbeFailure = false;
  * Probe once per file version (path + mtime + size), with bounded concurrency.
  * The cache survives between requests, so a live wall of a dozen files pays for
  * ffprobe on the first request only.
+ *
+ * `walked` carries mtime/size captured by collect(), which avoids a second
+ * fs.stat on every file on every request. Without it (direct callers) the file
+ * is stat'ed here.
  */
-async function measure(file: string): Promise<Dimensions> {
-  let stats;
-  try {
-    stats = await fs.stat(file);
-  } catch {
-    return FALLBACK_DIMENSIONS;
+async function measure(
+  file: string,
+  walked?: { mtimeMs: number; size: number },
+): Promise<Dimensions> {
+  let stats = walked;
+  if (!stats) {
+    try {
+      stats = await fs.stat(file);
+    } catch {
+      return FALLBACK_DIMENSIONS;
+    }
   }
 
   const key = `${file}\u0000${stats.mtimeMs}\u0000${stats.size}`;
@@ -352,11 +374,9 @@ async function measure(file: string): Promise<Dimensions> {
       dimensionsCache.set(key, value);
 
       // A re-encoded file gets a new key; drop the stale entry for that path.
-      for (const existing of dimensionsCache.keys()) {
-        if (existing !== key && existing.startsWith(`${file}\u0000`)) {
-          dimensionsCache.delete(existing);
-        }
-      }
+      const previous = keyByFile.get(file);
+      if (previous && previous !== key) dimensionsCache.delete(previous);
+      keyByFile.set(file, key);
       return value;
     })
     .finally(() => pendingProbes.delete(key));
@@ -408,7 +428,7 @@ export async function getMedia(): Promise<Media[]> {
         const base = candidate.relative.slice(0, -extension.length);
         const segments = candidate.relative.split("/");
         const directory = segments.slice(0, -1).join("/");
-        const dimensions = await measure(candidate.absolute);
+        const dimensions = await measure(candidate.absolute, candidate);
         const { aspect, fit } = layoutGeometry(
           dimensions.width,
           dimensions.height,

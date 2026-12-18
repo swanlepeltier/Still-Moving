@@ -108,16 +108,34 @@ ffmpeg -i input.mov \
   `public/videos`) per request (`force-dynamic`), so adding a file is enough. No
   client-side manifest.
 - **Dimensions, cached.** Each file is probed once per version (path + mtime +
-  size) with bounded concurrency and an in-memory cache. Failures fall back to
-  16:10, so a missing `ffprobe` degrades instead of breaking the wall. Video
-  rotation metadata is applied, impossible dimensions (over 32768 px, zero,
-  non-numeric) are rejected, and a single file that fails to build is dropped
-  rather than failing the whole scan.
+  size) with bounded concurrency and an in-memory cache. The scan already stats
+  every entry, so the stat result is reused instead of stat'ing every file a
+  second time, and a re-encoded file evicts its stale cache entry in O(1)
+  instead of scanning the cache. Failures fall back to 16:10, so a missing
+  `ffprobe` degrades instead of breaking the wall. Video rotation metadata is
+  applied, impossible dimensions (over 32768 px, zero, non-numeric) are
+  rejected, and a single file that fails to build is dropped rather than
+  failing the whole scan.
 - **Hostile formats contained.** Layout aspect is clamped to 1:4 to 4:1 on the
   server (`layoutGeometry` in `lib/videos.ts`) and again in the wall and
   lightbox, so no input can produce a sub-pixel tile or a non-finite frame.
   `<video>` error events are handled in both the tile and the full-screen view.
   `app/error.tsx` is a last-resort boundary instead of a blank page.
+- **Two shared observers, not two per tile.** Every tile's proximity check
+  (load) and on-screen check (play) go through module-level
+  `IntersectionObserver`s in `LazyVideo.tsx` that dispatch to per-tile
+  callbacks. A 21-tile wall creates 2 observers instead of 42; they disconnect
+  when the last tile unregisters.
+- **Memoized tiles, CSS entrance.** `VideoTile` is wrapped in `React.memo`, and
+  its staggered entrance is a CSS `tile-enter` animation driven by a
+  `--tile-delay` custom property instead of a Motion component and JS-driven
+  animation per tile. With the layout geometry memoized in `VideoWall`, only
+  the tiles whose props actually change re-render during a resize or slider
+  drag. On a 21-tile test wall, a scripted row-height drag went from 4 to 8
+  long tasks (>50 ms) per drag to 1 to 2.
+- **10 Hz timeline.** The full-screen scrubber samples `currentTime` on a
+  100 ms interval instead of a `requestAnimationFrame` loop that woke on every
+  vsync, while still re-rendering only 10 times a second.
 - **Poster-first tiles.** Posters are small JPEGs, lazily decoded. Videos are not
   requested until a tile is within 500 px of the viewport. Stills load lazily
   and need no poster.
@@ -186,7 +204,7 @@ ffmpeg -i input.mov \
 | Final-row justify threshold | `LAST_ROW_JUSTIFY_RATIO` in `components/VideoWall.tsx` |
 | Page padding, gap, colours | `app/globals.css` (`--page-pad`, `--gap`, tokens) |
 | Title/description, fonts | `app/layout.tsx` |
-| Motion timings | `components/Lightbox.tsx`, `components/VideoTile.tsx` |
+| Motion timings | `components/Lightbox.tsx`, `tile-enter` in `app/globals.css` |
 | Shuffle duration / stagger | `SHUFFLE_MS`, `SHUFFLE_MAX_DELAY_MS` in `components/VideoWall.tsx`, matching `0.78s` in `app/globals.css` |
 
 The typefaces are self-hosted in `app/fonts` (Instrument Serif, Instrument Sans,

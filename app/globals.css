@@ -895,6 +895,20 @@ body[data-resizing="true"] .live-dot {
   .tile-meta {
     display: none;
   }
+
+  /* Keep the failure label on compact tiles: the accent "!" says something
+     is wrong, this says what. */
+  .tile[data-error="true"] .tile-meta {
+    display: inline;
+  }
+}
+
+/* A clamped 1:4 portrait strip can be only ~33 px wide; a 34 px expand badge
+   would be clipped. The tile stays clickable without it. */
+@container (max-width: 80px) {
+  .tile-expand {
+    display: none;
+  }
 }
 
 @container (max-width: 160px) {

@@ -195,8 +195,13 @@ export default function VideoWall({ media }: { media: Media[] }) {
   // row-height changes. Reset whenever a new scan hands down a new library.
   const [items, setItems] = useState(media);
   const [shuffling, setShuffling] = useState(false);
-  const [shuffleCount, setShuffleCount] = useState(0);
+  // Parity of the latest shuffle: alternating the keyframe name (see
+  // globals.css) restarts the wave when the button is clicked mid-flight,
+  // which a plain boolean cannot do.
+  const [shuffleRun, setShuffleRun] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
   const shuffleSettle = useRef(0);
+  const announceTimer = useRef(0);
   const [metrics, setMetrics] = useState({
     width: FALLBACK_WIDTH,
     gap: 20,
@@ -214,19 +219,21 @@ export default function VideoWall({ media }: { media: Media[] }) {
 
   useEffect(() => {
     setItems(media);
-    setShuffleCount(0);
+    setShuffleRun(0);
+    setAnnouncement("");
   }, [media]);
 
   useEffect(() => {
     return () => {
       window.clearTimeout(sizeSettle.current);
       window.clearTimeout(shuffleSettle.current);
+      window.clearTimeout(announceTimer.current);
     };
   }, []);
 
   const shuffle = useCallback(() => {
     setItems((current) => shuffled(current));
-    setShuffleCount((count) => count + 1);
+    setShuffleRun((count) => count + 1);
     setShuffling(true);
     window.clearTimeout(shuffleSettle.current);
     // With reduced motion the reorder snaps instantly: no need to hold the
@@ -237,6 +244,14 @@ export default function VideoWall({ media }: { media: Media[] }) {
     shuffleSettle.current = window.setTimeout(
       () => setShuffling(false),
       reduced ? 60 : SHUFFLE_SETTLE_MS,
+    );
+    // Clear, then announce on the next tick so every shuffle is spoken even
+    // when the text is the same as last time.
+    setAnnouncement("");
+    window.clearTimeout(announceTimer.current);
+    announceTimer.current = window.setTimeout(
+      () => setAnnouncement("Wall shuffled"),
+      80,
     );
   }, []);
 
@@ -509,8 +524,9 @@ export default function VideoWall({ media }: { media: Media[] }) {
                 type="button"
                 className="shuffle-button"
                 onClick={shuffle}
-                disabled={!hasMedia}
+                disabled={items.length < 2}
                 data-active={shuffling ? "true" : undefined}
+                data-run={shuffleRun % 2 === 0 ? "even" : "odd"}
                 aria-label="Shuffle the wall"
                 title="Shuffle the wall (S)"
               >
@@ -548,6 +564,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
               data-ready={layoutReady ? "true" : "false"}
               data-adjusting={adjusting ? "true" : undefined}
               data-shuffling={shuffling ? "true" : undefined}
+              data-shuffle-run={shuffleRun % 2 === 0 ? "even" : "odd"}
               style={{ height: layout.height || undefined }}
             >
               {items.map((item, index) => {
@@ -620,7 +637,7 @@ export default function VideoWall({ media }: { media: Media[] }) {
       </div>
 
       <span className="sr-only" aria-live="polite">
-        {shuffleCount > 0 ? `Wall shuffled (${shuffleCount})` : ""}
+        {announcement}
       </span>
 
       {active && activeMedia ? (

@@ -146,7 +146,9 @@ ffmpeg -i input.mov \
   through the existing transform/width/height transitions, staggered in a wave
   (`transitionDelay` and `--shuffle-delay` are set inline on each slot) with a
   slight `scale` breath on the inner frame and a short spin on the button icon.
-  Decoders pause while the wave is in flight and resume once it settles. An open
+  Clicking again mid-wave reorders at once and restarts the breath and spin
+  through an even/odd keyframe-name swap. Decoders pause while the wave is in
+  flight and resume once it settles. An open
   full-screen frame follows its media by id, and the new order survives window
   resizes and row-height changes (it resets on reload). With
   `prefers-reduced-motion: reduce`, the reorder is instant and undecorated.

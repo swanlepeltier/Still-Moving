@@ -411,7 +411,13 @@ body[data-resizing="true"] .live-dot {
 }
 
 .shuffle-button[data-active="true"] svg {
-  animation: shuffle-spin 0.78s var(--ease-out);
+  animation: shuffle-spin-a 0.78s var(--ease-out);
+}
+
+/* Even/odd duplicates of the same keyframes: swapping the name restarts the
+   animation, so clicking Shuffle again mid-wave restarts the spin too. */
+.shuffle-button[data-active="true"][data-run="odd"] svg {
+  animation-name: shuffle-spin-b;
 }
 
 .shuffle-button:disabled {
@@ -424,7 +430,19 @@ body[data-resizing="true"] .live-dot {
   outline-offset: 4px;
 }
 
-@keyframes shuffle-spin {
+@keyframes shuffle-spin-a {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  45% {
+    transform: rotate(200deg) scale(1.12);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes shuffle-spin-b {
   0% {
     transform: rotate(0deg) scale(1);
   }
@@ -567,11 +585,29 @@ body[data-resizing="true"] .live-dot {
 }
 
 .wall[data-shuffling="true"] .tile {
-  animation: tile-shuffle 0.78s cubic-bezier(0.3, 1.18, 0.36, 1)
+  animation: tile-shuffle-a 0.78s cubic-bezier(0.3, 1.18, 0.36, 1)
     var(--shuffle-delay, 0ms) both;
 }
 
-@keyframes tile-shuffle {
+/* A second identical keyframe set lets a re-click mid-wave restart the breath
+   by flipping the animation name (data-shuffle-run even/odd). */
+.wall[data-shuffling="true"][data-shuffle-run="odd"] .tile {
+  animation-name: tile-shuffle-b;
+}
+
+@keyframes tile-shuffle-a {
+  0% {
+    scale: 1;
+  }
+  40% {
+    scale: 0.93;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes tile-shuffle-b {
   0% {
     scale: 1;
   }
@@ -1540,8 +1576,12 @@ body[data-resizing="true"] .live-dot {
     transition: none;
   }
 
+  /* The [data-run] / [data-shuffle-run] variants match the specificity of the
+     even/odd animation-name rules above so reduced motion always wins. */
   .wall[data-shuffling="true"] .tile,
-  .shuffle-button[data-active="true"] svg {
+  .wall[data-shuffling="true"][data-shuffle-run] .tile,
+  .shuffle-button[data-active="true"] svg,
+  .shuffle-button[data-active="true"][data-run] svg {
     animation: none;
   }
 }
